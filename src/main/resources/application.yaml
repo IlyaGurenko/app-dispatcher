@@ -14,6 +14,8 @@ spring:
   liquibase:
     enabled: true
     change-log: classpath:db/changelog/db.changelog-master.yaml
+    database-change-log-table: databasechangelog_dispatcher
+    database-change-log-lock-table: databasechangeloglock_dispatcher
 
   jpa:
     open-in-view: false
