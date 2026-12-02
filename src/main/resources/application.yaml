@@ -6,8 +6,8 @@ spring:
     name: app-dispatcher
 
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5434}/${DB_NAME:dispatcher_db}
-    username: ${DB_USER:dispatcher_user}
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:itone_db}
+    username: ${DB_USER:itone_user}
     password: ${DB_PASSWORD:root}
     driver-class-name: org.postgresql.Driver
 
