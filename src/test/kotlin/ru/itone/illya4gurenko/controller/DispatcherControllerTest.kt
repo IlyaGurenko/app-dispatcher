@@ -84,7 +84,7 @@ class DispatcherControllerTest {
     }
 
     @Test
-    @DisplayName("Успешный запрос на эндпоинт из ТЗ /get-datasoure-by-account (алиас с опечаткой)")
+    @DisplayName("Успешный запрос на эндпоинт /get-datasoure-by-account")
     fun testGetDatasoureTypoUrlSuccess() {
         val mockResponse = ResponseBodyDto(
             requestId = testRequestId,

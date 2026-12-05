@@ -5,3 +5,7 @@ databaseChangeLog:
       file: db/changelog/002-insert-default-data.sql
   - include:
       file: db/changelog/003-create-index.sql
+  - include:
+      file: db/changelog/004-create-register-batch.sql
+  - include:
+      file: db/changelog/005-insert-generator-permission.sql

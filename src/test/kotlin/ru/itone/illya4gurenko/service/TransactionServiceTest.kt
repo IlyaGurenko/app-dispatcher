@@ -31,7 +31,7 @@ class TransactionServiceTest {
     }
 
     @Test
-    @DisplayName("Успешное создание начальной транзакции (Шаг 4 ТЗ)")
+    @DisplayName("Успешное создание начальной транзакции")
     fun testCreateTransactionSuccess() {
         whenever(transRepository.existsById(testUuid)).thenReturn(false)
         whenever(transRepository.save(any<AppDispatcherTrans>())).thenAnswer { it.arguments[0] }
@@ -59,7 +59,7 @@ class TransactionServiceTest {
     }
 
     @Test
-    @DisplayName("Успешная фиксация ответа (Шаг 8 ТЗ)")
+    @DisplayName("Успешная фиксация ответа ")
     fun testRecordSuccess() {
         val existingTrans = AppDispatcherTrans().apply {
             id = testUuid
@@ -78,7 +78,7 @@ class TransactionServiceTest {
     }
 
     @Test
-    @DisplayName("Фиксация ошибки в транзакционной таблице (Шаг 5.1 ТЗ)")
+    @DisplayName("Фиксация ошибки в транзакционной таблице")
     fun testRecordError() {
         val existingTrans = AppDispatcherTrans().apply {
             id = testUuid
