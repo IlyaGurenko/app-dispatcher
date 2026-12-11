@@ -1,5 +1,6 @@
 package ru.itone.illya4gurenko.service
 
+import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -18,12 +19,14 @@ import ru.itone.illya4gurenko.repository.DatasourceRepository
 class DispatcherService(
     private val authService: AuthService,
     private val transactionService: TransactionService,
-    private val datasourceRepository: DatasourceRepository
+    private val datasourceRepository: DatasourceRepository,
+    private val meterRegistry: MeterRegistry
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
         private const val SYSTEM_ID = "APP_DISPATCHER"
+        private const val ROUTES_METRIC = "itone_dispatcher_routes_total"
     }
 
     /**
@@ -106,6 +109,8 @@ class DispatcherService(
 
             // сохранение успешного ответа в транзакционную таблицу
             transactionService.recordSuccess(requestId, response)
+
+            meterRegistry.counter(ROUTES_METRIC, "found", accountToUrl.isNotEmpty().toString()).increment()
 
             return response
 

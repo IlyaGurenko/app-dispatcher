@@ -1,5 +1,7 @@
 package ru.itone.illya4gurenko.service
 
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -47,6 +49,9 @@ class RegisterAccountServiceTest {
     @Spy
     private var objectMapper: ObjectMapper = ObjectMapper()
 
+    @Spy
+    private var meterRegistry: MeterRegistry = SimpleMeterRegistry()
+
     @InjectMocks
     private lateinit var registerAccountService: RegisterAccountService
 
@@ -81,6 +86,10 @@ class RegisterAccountServiceTest {
         assertEquals("ACCEPTED", response.status)
         verify(registerBatchRepository).saveAndFlush(any())
         verify(registerAccountAsyncWorker).processBatch(request)
+        assertEquals(
+            1.0,
+            meterRegistry.get("itone_dispatcher_registrations_total").tag("result", "accepted").counter().count()
+        )
     }
 
     @Test
@@ -98,6 +107,10 @@ class RegisterAccountServiceTest {
         assertEquals(HttpStatus.CONFLICT, ex.httpStatus)
         assertEquals("DUPLICATE_BATCH_UUID", ex.errorCode)
         verify(registerAccountAsyncWorker, never()).processBatch(any())
+        assertEquals(
+            1.0,
+            meterRegistry.get("itone_dispatcher_registrations_total").tag("result", "duplicate").counter().count()
+        )
     }
 
     @Test

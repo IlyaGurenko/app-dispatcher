@@ -1,5 +1,6 @@
 package ru.itone.illya4gurenko.service
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -25,6 +26,7 @@ class DispatcherServiceTest {
     private val authService = mock<AuthService>()
     private val transactionService = mock<TransactionService>()
     private val datasourceRepository = mock<DatasourceRepository>()
+    private val meterRegistry = SimpleMeterRegistry()
 
     private lateinit var dispatcherService: DispatcherService
 
@@ -32,7 +34,7 @@ class DispatcherServiceTest {
 
     @BeforeEach
     fun setUp() {
-        dispatcherService = DispatcherService(authService, transactionService, datasourceRepository)
+        dispatcherService = DispatcherService(authService, transactionService, datasourceRepository, meterRegistry)
     }
 
     @Test
@@ -97,6 +99,10 @@ class DispatcherServiceTest {
         // Проверяем, что была создана транзакция и зафиксирован успех
         verify(transactionService).createTransaction(testRequestId, "APP_CHANGER", request)
         verify(transactionService).recordSuccess(testRequestId, response)
+        assertEquals(
+            1.0,
+            meterRegistry.get("itone_dispatcher_routes_total").tag("found", "true").counter().count()
+        )
     }
 
     @Test
