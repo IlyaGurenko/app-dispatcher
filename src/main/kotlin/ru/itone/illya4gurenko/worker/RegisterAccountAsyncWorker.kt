@@ -1,5 +1,6 @@
 package ru.itone.illya4gurenko.worker
 
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import ru.itone.illya4gurenko.repository.DatasourceRepository
@@ -18,9 +19,14 @@ import java.util.UUID
 class RegisterAccountAsyncWorker(
     private val datasourceRepository: DatasourceRepository,
     private val registerBatchRepository: RegisterBatchRepository,
-    private val transactionTemplate: TransactionTemplate
+    private val transactionTemplate: TransactionTemplate,
+    private val meterRegistry: MeterRegistry
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    companion object {
+        private const val REGISTRATIONS_METRIC = "itone_dispatcher_registrations_total"
+    }
 
     /**
      * асинхронная обработка пачки: сохранение или обновление маршрутов счетов и смена статуса пачки
@@ -45,12 +51,21 @@ class RegisterAccountAsyncWorker(
                 }
                 updateBatchStatus(request.batchUuid, "COMPLETED", null)
             }
+            countRegistration("completed")
         } catch (e: Exception) {
             log.error("Failed to process register batchUuid={}", request.batchUuid, e)
             transactionTemplate.executeWithoutResult {
                 updateBatchStatus(request.batchUuid, "FAILED", e.message ?: e.javaClass.simpleName)
             }
+            countRegistration("failed")
         }
+    }
+
+    /**
+     * учитывает итог фоновой регистрации пачки: completed/failed
+     */
+    private fun countRegistration(result: String) {
+        meterRegistry.counter(REGISTRATIONS_METRIC, "result", result).increment()
     }
 
     /**

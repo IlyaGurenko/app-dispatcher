@@ -1,5 +1,6 @@
 package ru.itone.illya4gurenko.service
 
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -21,8 +22,13 @@ class RegisterAccountService(
     private val authService: AuthService,
     private val registerBatchRepository: RegisterBatchRepository,
     private val registerAccountAsyncWorker: RegisterAccountAsyncWorker,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val meterRegistry: MeterRegistry
 ) {
+    companion object {
+        private const val REGISTRATIONS_METRIC = "itone_dispatcher_registrations_total"
+    }
+
     /**
      * прием пачки счетов на асинхронную регистрацию с проверкой прав и дублей
      */
@@ -34,6 +40,7 @@ class RegisterAccountService(
         authService.authenticate(authHeader, basicHeader, request.sourceSystem)
 
         if (registerBatchRepository.existsById(request.batchUuid)) {
+            countRegistration("duplicate")
             throw DispatcherException(
                 requestId = request.batchUuid.toString(),
                 errorCode = "DUPLICATE_BATCH_UUID",
@@ -51,6 +58,7 @@ class RegisterAccountService(
         try {
             registerBatchRepository.saveAndFlush(newBatch)
         } catch (e: DataIntegrityViolationException) {
+            countRegistration("duplicate")
             throw DispatcherException(
                 requestId = request.batchUuid.toString(),
                 errorCode = "DUPLICATE_BATCH_UUID",
@@ -60,6 +68,7 @@ class RegisterAccountService(
         }
 
         registerAccountAsyncWorker.processBatch(request)
+        countRegistration("accepted")
 
         return RegisterAccountResponseDto(
             batchUuid = request.batchUuid,
@@ -87,5 +96,12 @@ class RegisterAccountService(
             status = batch.status ?: "IN_PROGRESS",
             errorMessage = batch.errorMessage
         )
+    }
+
+    /**
+     * учитывает итог приема пачки: accepted/duplicate
+     */
+    private fun countRegistration(result: String) {
+        meterRegistry.counter(REGISTRATIONS_METRIC, "result", result).increment()
     }
 }
