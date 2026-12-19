@@ -1,8 +1,10 @@
 package ru.itone.illya4gurenko.controller
 
 import jakarta.validation.Valid
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
@@ -16,6 +18,14 @@ import ru.itone.illya4gurenko.service.DispatcherService
  */
 @RestController
 class DispatcherController(private val dispatcherService: DispatcherService) {
+
+    private val log = LoggerFactory.getLogger(DispatcherController::class.java)
+
+    @GetMapping("/test-error")
+    fun testError(): ResponseEntity<String> {
+        log.error("Hello world")
+        return ResponseEntity.ok("Logged error: Hello world")
+    }
 
     /**
      * эндпоинт получения источников данных по счетам
