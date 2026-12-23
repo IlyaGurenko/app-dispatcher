@@ -1,235 +1,144 @@
-# App Dispatcher Service
+# app-dispatcher
 
-Высокопроизводительный сервис динамической маршрутизации банковских счетов и аутентификации вызывающих систем (Basic Auth + BCrypt) для распределенного конвейера процессинга (**app-changer**).
+Сервис маршрутизации и реестр привязок банковских счетов к целевым БД в составе `itone-pipeline`. Аутентифицирует вызывающие системы (`app-changer`, `app-generator`), выдаёт JDBC-маршруты по списку счетов и асинхронно регистрирует новые пачки счетов.
 
-Реализован на **Kotlin 2.4.20** (Java 25), **Spring Boot 4.0.10**, **Spring Data JPA** и **Liquibase** с оптимизированным индексным поиском по базе данных **PostgreSQL 16** (поддержка батчей при 1 000 000+ счетов за < 1 мс).
+## Стек
 
----
+| Компонент | Технология |
+|---|---|
+| Язык и сборка | Kotlin 2.4.20, JDK 25, Gradle 9.9.2 (Kotlin DSL) |
+| Фреймворк | Spring Boot 4.0.10 (`webmvc`, `validation`, `data-jpa`, `actuator`) |
+| Безопасность | `spring-security-crypto` (`BCryptPasswordEncoder`) |
+| БД и миграции | PostgreSQL 16, Liquibase |
+| Брокер сообщений | Не используется (взаимодействие только по HTTP REST) |
+| Метрики и трейсинг | Micrometer + Prometheus, OpenTelemetry OTLP HTTP (`spring-boot-starter-opentelemetry`) |
+| Логирование | Logback (`src/main/resources/file-logback.xml`) |
 
-## Архитектура и схема работы
+## Архитектура и логика работы
 
-Сервис выступает единой точкой маршрутизации (Routing Control Plane) и предоставляет целевые `jdbc_url` баз данных для пачек счетов:
+Точка входа — `AppDispatcherApplication` (`@SpringBootApplication`, `@EnableAsync`). Сервис обрабатывает синхронные запросы маршрутизации счетов и асинхронную регистрацию новых привязок `счёт -> JDBC URL`.
 
-```text
-                       [ Сервис app-changer ]
-                                  │
-       POST /get-datasource-by-account (или /get-datasoure-by-account)
-       Header: Authorization: Basic ...  (или Basic: ...)
-                                  │
-                                  ▼
-             ┌─────────────────────────────────────────┐
-             │          DispatcherController           │
-             │    (Валидация DTO и заголовков @Valid)  │
-             └─────────────────────────────────────────┘
-                                  │
-                                  ▼
-             ┌─────────────────────────────────────────┐
-             │           DispatcherService             │
-             └─────────────────────────────────────────┘
-                                  │
-       1. Фиксация входящего запроса (STATUS: IN_PROGRESS)
-                                  ▼
-             ┌─────────────────────────────────────────┐
-             │      Таблица APP_DISPATCHER_TRANS       │
-             └─────────────────────────────────────────┘
-                                  │
-       2. Аутентификация и проверка прав (BCrypt + PERMISSION=1 + systemId)
-                                  ▼
-             ┌─────────────────────────────────────────┐
-             │               AuthService               │
-             │   (Таблица APP_DISPATCHER_PERMISSION)   │
-             └─────────────────────────────────────────┘
-                         /                 \
-           [ Отказ: 401 / 403 ]       [ Доступ разрешен ]
-                     │                         │
-                     ▼                         ▼
-        Статус ERROR в БД и      3. Батч-поиск активных счетов (STATUS = 'ACTIVE')
-        ответ Error JSON            по B-Tree индексу (APP_DISPATCHER_DATASOURCE)
-                                               │
-                                               ▼
-                                 4. Группировка счетов по jdbc_url
-                                    (неразмеченные счета -> jdbc_url = "")
-                                               │
-                                               ▼
-                                 5. Фиксация ответа (STATUS: SUCCESS, CODE: 0)
-                                    в APP_DISPATCHER_TRANS и возврат JSON
-```
+Основные пакеты (`ru.itone.illya4gurenko`):
 
----
+- `controller` — `DispatcherController` (поиск маршрутов и тестовый эндпоинт логирования ошибок), `RegisterAccountController` (приём пачек регистрации и проверка статуса).
+- `service`:
+  - `AuthService` — проверяет заголовок `Authorization` (или `Basic`), сверяет пароль с BCrypt-хешем в `APP_DISPATCHER_PERMISSION`, проверяет активность разрешения (`PERMISSION = 1`) и совпадение логина с `systemId` / `sourceSystem`.
+  - `DispatcherService` — фиксирует запрос в `APP_DISPATCHER_TRANS`, аутентифицирует вызывающую систему, ищет активные записи (`STATUS = 'ACTIVE'`) в `APP_DISPATCHER_DATASOURCE`, группирует счета по `jdbc_url` (неразмеченные и заблокированные счета возвращаются с `jdbc_url = ""`) и сохраняет результат в `APP_DISPATCHER_TRANS`.
+  - `RegisterAccountService` — проверяет уникальность `batchUuid` (`409 Conflict` при дубликате), сохраняет пачку в `APP_DISPATCHER_REGISTER_BATCH` со статусом `IN_PROGRESS`, передаёт её в `RegisterAccountAsyncWorker` и отдаёт статус по `check-register`.
+  - `TransactionService` — запись начального состояния, успешного ответа и ошибок в `APP_DISPATCHER_TRANS`.
+- `worker` — `RegisterAccountAsyncWorker` (`@Async`, в транзакции обновляет существующие или вставляет новые записи в `APP_DISPATCHER_DATASOURCE` со статусом `ACTIVE`, затем переводит пачку в `COMPLETED` или `FAILED`).
+- `config` — `ConfigServerEnvironmentPostProcessor`.
+- `exception` — `DispatcherException`, `GlobalExceptionHandler` (единый JSON-формат ошибок `ResponseBodyDto`).
+- `entity`, `repository` — JPA-сущности и репозитории Spring Data JPA.
 
-## Стек технологий
+Бизнес-метрики Micrometer: `itone_dispatcher_routes_total`, `itone_dispatcher_registrations_total`.
 
-* **Язык:** Kotlin 2.4.20 (JVM Toolchain 25)
-* **Фреймворк:** Spring Boot 4.0.10 (Spring Web MVC, Spring Data JPA, Spring Validation)
-* **Безопасность:** Spring Security Crypto (`BCryptPasswordEncoder`)
-* **База данных:** PostgreSQL 16 (`postgres:16-alpine`)
-* **Миграции БД:** Liquibase (SQL-формат)
-* **Тестирование:** JUnit 5, Mockito Kotlin, Spring MockMvc, H2 (PostgreSQL mode)
-* **Сборщик:** Gradle (Kotlin DSL)
+Таблицы БД (схема `"ACC_APP_DISPATCHER"`, миграции Liquibase `db/changelog/db.changelog-master.yaml`, служебные таблицы `databasechangelog_dispatcher` / `databasechangeloglock_dispatcher`):
 
----
+- `APP_DISPATCHER_PERMISSION` — учётные записи клиентов (`LOGIN`, `PASS_BCRYPT`, `PERMISSION`), индекс `idx_dispatcher_permission_login`. Миграции создают записи для `APP_CHANGER` и `generate-files` (пароль по умолчанию `12345678`, `PERMISSION = 1`).
+- `APP_DISPATCHER_DATASOURCE` — таблица маршрутизации (`ACCOUNT`, `JDBC_URL`, `JDBC_TYPE`, `STATUS = 'ACTIVE' | 'BLOCK'`), составной индекс `idx_dispatcher_datasource_account_status` (`ACCOUNT`, `STATUS`).
+- `APP_DISPATCHER_TRANS` — аудит запросов маршрутизации (`ID = requestId`, `PROTOCOL_TYPE`, `SYSTEM_ID`, `REQ_DATA`, `RESP_DATA`, `STATUS`, `RESP_CODE`, `RESP_DESC`).
+- `APP_DISPATCHER_REGISTER_BATCH` — статус асинхронных пачек регистрации (`BATCH_UUID`, `SOURCE_SYSTEM`, `STATUS = 'IN_PROGRESS' | 'COMPLETED' | 'FAILED'`, `ERROR_MESSAGE`, `REQ_DATA`).
 
-## Порты и сетевая архитектура
+## API и эндпоинты
 
-Сервис взаимодействует с контейнерами в общей Docker-сети `food_bridge`:
+Порт по умолчанию: `8085`.
 
-| Компонент | Назначение | Порт хоста | Внутренний порт |
-| :--- | :--- | :--- | :--- |
-| **`app-dispatcher`** | REST API маршрутизации | `8085` | `8085` |
-| **`postgres_dispatcher`** | База данных диспетчера (`dispatcher_db`) | `5434` | `5432` |
+Для бизнес-эндпоинтов требуется HTTP Basic Auth в заголовке `Authorization: Basic <base64(login:password)>` (поддерживается также заголовок `Basic`). В `POST /get-datasource-by-account` и `POST /register-account` логин должен совпадать с `data.systemId` и `sourceSystem` соответственно.
 
-Конфигурация подключения задаётся через переменные окружения в `application.yaml`:
-* `SERVER_PORT` (по умолчанию `8085`)
-* `DB_HOST` (по умолчанию `localhost`)
-* `DB_PORT` (по умолчанию `5434`)
-* `DB_NAME` (по умолчанию `dispatcher_db`)
-* `DB_USER` (по умолчанию `dispatcher_user`)
-* `DB_PASSWORD` (по умолчанию `root`)
+| Метод | Путь | Авторизация | Назначение |
+|---|---|---|---|
+| `POST` | `/get-datasource-by-account` (алиас `/get-datasoure-by-account`) | Basic Auth | Поиск активных JDBC-маршрутов по списку счетов. Ошибки: `400` (`VALIDATION_ERROR`, `INVALID_REQUEST_BODY`), `401` / `403` (`ACCESS_DENIED`) |
+| `POST` | `/register-account` | Basic Auth | Приём пачки счетов на асинхронную регистрацию (`200 OK` / `ACCEPTED`, при дубликате `409 Conflict` / `DUPLICATE_BATCH_UUID`) |
+| `GET` | `/check-register/{uuid}` | Basic Auth | Статус пачки регистрации (`IN_PROGRESS`, `COMPLETED`, `FAILED`; `404` / `BATCH_NOT_FOUND`) |
+| `GET` | `/test-error` | Нет | Диагностический эндпоинт, записывает `ERROR` в журнал |
+| `GET` | `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` | Нет | Проверки состояния и Kubernetes-пробы |
+| `GET` | `/actuator/prometheus`, `/actuator/metrics`, `/actuator/info` | Нет | Метрики Prometheus, Micrometer и информация о приложении |
 
----
+## Конфигурация
 
-## База данных и Liquibase
+Локальный `src/main/resources/application.yaml` настроен на `localhost`:
 
-Все таблицы располагаются в схеме **`ACC_APP_DISPATCHER`** и создаются автоматически при старте через Liquibase (`db.changelog-master.yaml`):
+- Порт: `${SERVER_PORT:8085}`.
+- PostgreSQL: `jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:itone_db}`, пользователь `${DB_USER:itone_user}`, пароль `${DB_PASSWORD:root}`, `spring.jpa.hibernate.ddl-auto=validate`.
+- Actuator: открыты `health,info,metrics,prometheus`, включены `liveness`/`readiness` пробы (`show-details: never`).
+- Трейсинг OpenTelemetry: `TRACING_ENABLED` (`true`), `TRACING_SAMPLING_PROBABILITY` (`1.0`), `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (`http://tempo:4318/v1/traces`); экспорт OTLP-метрик отключён (`management.otlp.metrics.export.enabled=false`).
 
-1. **`APP_DISPATCHER_PERMISSION`** — учетные записи систем-клиентов:
-   * `LOGIN` — идентификатор системы (уникальный, например `APP_CHANGER`).
-   * `PASS_BCRYPT` — пароль в формате BCrypt.
-   * `PERMISSION` — флаг разрешения (`1` — доступ открыт, `0` — заблокирован).
-   * По умолчанию миграция `002-insert-default-data.sql` создает запись для `APP_CHANGER` (пароль `12345678`).
-2. **`APP_DISPATCHER_DATASOURCE`** — таблица роутинга счетов:
-   * `ACCOUNT` — номер банковского счета (например `40817810000000000001`).
-   * `JDBC_URL` — строка подключения к целевой БД (например `jdbc:postgresql://localhost:5432/changer_db`).
-   * `JDBC_TYPE` — тип БД (`POSTGRES`).
-   * `STATUS` — статус маршрута (`ACTIVE` — участвует в роутинге, `BLOCK` — игнорируется).
-   * Составной индекс `idx_dispatcher_datasource_account_status` на `("ACCOUNT", "STATUS")` обеспечивает субмиллисекундный поиск пачек на миллионах записей.
-3. **`APP_DISPATCHER_TRANS`** — аудит всех запросов и ответов (`ID` = `requestId`, `PROTOCOL_TYPE = 'HTTP'`, `REQ_DATA`, `RESP_DATA`, `STATUS`, `RESP_CODE`, `RESP_DESC`).
+Свойства `app-dispatcher.*`:
 
----
+| Свойство | По умолчанию | Назначение |
+|---|---|---|
+| `app-dispatcher.dynamic.log.path` | `./logs` | Каталог файловых логов |
 
-## REST API сервиса
+Интеграция с `sys-config-server` реализована через `ConfigServerEnvironmentPostProcessor` (`META-INF/spring.factories`). Приоритет источников: переменные окружения > `sys-config-server` > локальный `application.yaml`. По умолчанию отключена, активируется при `SYS_CONFIG_ENABLED=true` или заданном `SYS_CONFIG_SERVER_URL`:
 
-Базовый URL: `http://localhost:8085`
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `SYS_CONFIG_ENABLED` | `false` | Включение/отключение загрузки из конфиг-сервера |
+| `SYS_CONFIG_SERVER_URL` | `http://sys-config-server:8080` | Базовый URL `sys-config-server` |
+| `SYS_CONFIG_PROFILE` | `docker` | Профиль конфигурации |
+| `SYS_CONFIG_APPLICATION` | `app-dispatcher` | Имя приложения в конфиг-сервере |
+| `SYS_CONFIG_RETRIES` | `10` | Количество попыток запроса при старте |
+| `SYS_CONFIG_RETRY_DELAY_MS` | `3000` | Задержка между попытками (мс) |
+| `SYS_CONFIG_FAIL_FAST` | `true` | Прерывать запуск при недоступности конфиг-сервера |
 
-### Получение источников данных по списку счетов
+Логирование настроено в `src/main/resources/file-logback.xml`: вывод в `STDOUT` и ротируемый файл `${app-dispatcher.dynamic.log.path}/app.log` (ротация по дате и размеру `25MB`, хранение до `3` архивов `.log.gz`, общий лимит `1GB`, уровень `INFO`).
 
-* **Эндпоинт:** `POST /get-datasource-by-account` (также поддерживается алиас `POST /get-datasoure-by-account`)
-* **Авторизация:** заголовок `Authorization` или `Basic` в формате Base64:
-  * `Basic <base64(login:password)>` (например `Basic QVBQX0NIQU5HRVI6MTIzNDU2Nzg=`)
-  * Значение `login` должно совпадать с полем `data.systemId`.
+## Локальный запуск
 
-**Пример запроса:**
-```json
-{
-  "data": {
-    "systemId": "APP_CHANGER",
-    "requestId": "550e8400-e29b-41d4-a716-446655440000",
-    "account": [
-      "ACC_GPB_001",
-      "ACC_GPB_002",
-      "ACC_UNMAPPED_999"
-    ]
-  },
-  "status": "Success",
-  "error": null
-}
-```
+Требуется **JDK 25** (зафиксировано в `build.gradle.kts` через toolchain).
 
-**Пример успешного ответа (`200 OK`):**
-```json
-{
-  "requestId": "550e8400-e29b-41d4-a716-446655440000",
-  "systemId": "APP_DISPATCHER",
-  "status": "Success",
-  "error": null,
-  "data": {
-    "datasource": [
-      {
-        "jdbc_url": "jdbc:postgresql://localhost:5432/changer_db",
-        "account": [
-          "ACC_GPB_001",
-          "ACC_GPB_002"
-        ]
-      },
-      {
-        "jdbc_url": "",
-        "account": [
-          "ACC_UNMAPPED_999"
-        ]
-      }
-    ]
-  }
-}
-```
+1. Запустите локальную БД PostgreSQL (`postgres_dispatcher` на порту `5432`, БД `itone_db`, пользователь `itone_user`, пароль `root`):
 
-**Коды ошибок:**
-* `400 Bad Request` (`VALIDATION_ERROR`) — невалидный формат UUID в `requestId`, пустой список `account` или некорректный JSON.
-* `401 Unauthorized` (`ACCESS_DENIED`) — отсутствует заголовок авторизации.
-* `403 Forbidden` (`ACCESS_DENIED`) — неверный логин/пароль, неактивное разрешение (`PERMISSION != 1`) или несовпадение `login` и `systemId`.
+   ```bash
+   docker compose up -d
+   ```
 
-Готовые HTTP-запросы для запуска из IntelliJ IDEA находятся в файле `test.http`.
+2. Запустите сервис через Gradle (Linux/macOS):
 
----
+   ```bash
+   ./gradlew bootRun
+   ```
+
+   Windows (PowerShell):
+
+   ```powershell
+   .\gradlew.bat bootRun
+   ```
+
+   При локальном запуске без Grafana Tempo экспорт трейсов можно отключить переменной `TRACING_ENABLED=false`. При старте Liquibase автоматически создаст схему `"ACC_APP_DISPATCHER"`, таблицы, индексы и учётные записи по умолчанию.
+
+3. Проверьте health, метрики и маршрутизацию:
+
+   ```bash
+   curl http://localhost:8085/actuator/health
+   curl http://localhost:8085/actuator/prometheus
+   curl -X POST http://localhost:8085/get-datasource-by-account \
+     -H "Content-Type: application/json" \
+     -H "Authorization: Basic QVBQX0NIQU5HRVI6MTIzNDU2Nzg=" \
+     -d '{"data":{"systemId":"APP_CHANGER","requestId":"550e8400-e29b-41d4-a716-446655440000","account":["ACC_GPB_001"]},"status":"Success"}'
+   ```
 
 ## Тестирование
 
-В проекте разделены модульные тесты (`src/test`) и сквозные интеграционные тесты (`src/IntegrationTest` с использованием H2 в режиме PostgreSQL):
+Требуется **JDK 25**. Testcontainers и Docker не требуются: модульные и интеграционные тесты (`src/IntegrationTest` с `MockMvc`) работают на in-memory H2 (`MODE=PostgreSQL`) с отключённым Liquibase (`ddl-auto: create-drop`).
 
-* **Запуск модульных (unit) тестов:**
-  ```powershell
-  .\gradlew.bat test
-  ```
-* **Запуск интеграционных тестов:**
-  ```powershell
-  .\gradlew.bat integrationTest
-  ```
-* **Полная проверка (unit + integration):**
-  ```powershell
-  .\gradlew.bat check integrationTest
-  ```
+- Модульные тесты:
 
----
-
-## Нагрузочное тестирование (1 000 000 счетов)
-
-Для подготовки БД к стресс-тесту на 1 миллион проводок используется скрипт `populate_million_accounts.sql`, который генерирует 1 000 000 счетов формата `40817810000000000001`..`40817810000001000000`:
-
-```powershell
-Get-Content populate_million_accounts.sql | docker exec -i postgres_dispatcher psql -U dispatcher_user -d dispatcher_db
-```
-
----
-
-## Пошаговая инструкция по запуску с нуля (Clone & Run Guide)
-
-### Шаг 1. Проверка Docker-сети
-Убедитесь, что общая сеть создана:
-```bash
-docker network create food_bridge
-```
-
-### Шаг 2. Запуск базы данных PostgreSQL
-```bash
-docker compose up -d
-```
-Дождитесь статуса `healthy` для контейнера `postgres_dispatcher` (порт `5434`).
-
-### Шаг 3. Сборка и запуск приложения
-* **Для Windows (PowerShell / CMD):**
-  ```powershell
-  .\gradlew.bat bootRun
-  ```
-* **Для Linux / macOS:**
   ```bash
-  ./gradlew bootRun
+  ./gradlew test
   ```
 
-### Шаг 4. Проверка работоспособности
-Отправьте тестовый запрос через `curl`:
-```powershell
-curl.exe -X POST http://localhost:8085/get-datasoure-by-account `
-  -H "Content-Type: application/json" `
-  -H "Authorization: Basic QVBQX0NIQU5HRVI6MTIzNDU2Nzg=" `
-  -d "{\"data\":{\"systemId\":\"APP_CHANGER\",\"requestId\":\"550e8400-e29b-41d4-a716-446655440000\",\"account\":[\"ACC_GPB_001\"]},\"status\":\"Success\"}"
-```
-Ожидаемый ответ: JSON со статусом `"Success"` и `jdbc_url: "jdbc:postgresql://localhost:5432/changer_db"`.
+- Интеграционные тесты (`src/IntegrationTest`):
+
+  ```bash
+  ./gradlew integrationTest
+  ```
+
+- Полный прогон:
+
+  ```bash
+  ./gradlew check integrationTest
+  ```
+
+На Windows используйте `.\gradlew.bat` вместо `./gradlew`.
