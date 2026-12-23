@@ -28,7 +28,7 @@ import java.util.UUID
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@DisplayName("интеграционное тестирование регистрации счетов")
+@DisplayName("Тесты интеграции регистрации счетов")
 class RegisterAccountIntegrationTest {
 
     @Autowired
@@ -70,7 +70,7 @@ class RegisterAccountIntegrationTest {
     }
 
     @Test
-    @DisplayName("регистрация пачки, обновление/вставка счетов, дубль uuid и проверка статуса COMPLETED")
+    @DisplayName("Регистрация пачки, обновление/вставка счетов, дубль UUID и проверка статуса COMPLETED")
     fun testRegisterAndCheckStatusFlow() {
         val batchUuid = UUID.randomUUID()
         val basicAuth = "Basic " + Base64.getEncoder().encodeToString("generate_files:12345678".toByteArray())
@@ -151,7 +151,7 @@ class RegisterAccountIntegrationTest {
     }
 
     @Test
-    @DisplayName("проверка несуществующего batchUuid возвращает 404 NOT_FOUND")
+    @DisplayName("Проверка несуществующего batchUuid возвращает 404 Not Found")
     fun testCheckUnknownBatchReturns404() {
         val unknownUuid = UUID.randomUUID()
         val basicAuth = "Basic " + Base64.getEncoder().encodeToString("generate_files:12345678".toByteArray())

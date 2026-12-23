@@ -34,7 +34,7 @@ import java.util.UUID
  * модульные тесты сервиса регистрации счетов
  */
 @ExtendWith(MockitoExtension::class)
-@DisplayName("тестирование RegisterAccountService")
+@DisplayName("Тесты RegisterAccountService")
 class RegisterAccountServiceTest {
 
     @Mock
@@ -71,7 +71,7 @@ class RegisterAccountServiceTest {
     )
 
     @Test
-    @DisplayName("успешная регистрация пачки: сохранение IN_PROGRESS, запуск воркера и ответ ACCEPTED")
+    @DisplayName("Успешная регистрация пачки сохраняет IN_PROGRESS, запускает воркер и возвращает ACCEPTED")
     fun testRegisterAccountSuccess() {
         val request = buildRequest()
         whenever(authService.authenticate("Basic abc", null, "generate_files"))
@@ -93,7 +93,7 @@ class RegisterAccountServiceTest {
     }
 
     @Test
-    @DisplayName("ошибка 409 CONFLICT при повторном batchUuid")
+    @DisplayName("Повторный batchUuid возвращает 409 Conflict с кодом DUPLICATE_BATCH_UUID")
     fun testRegisterAccountDuplicate() {
         val request = buildRequest()
         whenever(authService.authenticate("Basic abc", null, "generate_files"))
@@ -114,7 +114,7 @@ class RegisterAccountServiceTest {
     }
 
     @Test
-    @DisplayName("ошибка 409 CONFLICT при гонке вставки (DataIntegrityViolationException)")
+    @DisplayName("Гонка вставки (DataIntegrityViolationException) возвращает 409 Conflict")
     fun testRegisterAccountConcurrentDuplicate() {
         val request = buildRequest()
         whenever(authService.authenticate("Basic abc", null, "generate_files"))
@@ -133,7 +133,7 @@ class RegisterAccountServiceTest {
     }
 
     @Test
-    @DisplayName("успешная проверка статуса существующей пачки")
+    @DisplayName("Проверка статуса существующей пачки возвращает её статус и сообщение об ошибке")
     fun testCheckRegisterFound() {
         val batch = AppDispatcherRegisterBatch().apply {
             batchUuid = this@RegisterAccountServiceTest.batchUuid
@@ -153,7 +153,7 @@ class RegisterAccountServiceTest {
     }
 
     @Test
-    @DisplayName("проверка статуса несуществующей пачки возвращает 404 NOT_FOUND")
+    @DisplayName("Проверка статуса несуществующей пачки возвращает 404 Not Found")
     fun testCheckRegisterNotFound() {
         whenever(authService.authenticate("Basic abc", null, null))
             .thenReturn(AppDispatcherPermission())

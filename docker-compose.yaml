@@ -9,28 +9,20 @@ services:
       -c shared_buffers=512MB
       -c checkpoint_timeout=15min
     environment:
-      POSTGRES_DB: dispatcher_db
-      POSTGRES_USER: dispatcher_user
-      POSTGRES_PASSWORD: root
+      POSTGRES_DB: ${DB_NAME:-itone_db}
+      POSTGRES_USER: ${DB_USER:-itone_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-root}
       TZ: Europe/Moscow
       PGTZ: Europe/Moscow
     ports:
-      - "5434:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - postgres_dispatcher_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dispatcher_user -d dispatcher_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-itone_user} -d ${DB_NAME:-itone_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
-    networks:
-      - default
-      - food_bridge
 
 volumes:
   postgres_dispatcher_data:
-
-networks:
-  default:
-  food_bridge:
-    external: true

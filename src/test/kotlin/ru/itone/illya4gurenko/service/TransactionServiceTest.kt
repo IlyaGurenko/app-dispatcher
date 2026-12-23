@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper
 import java.util.Optional
 import java.util.UUID
 
-@DisplayName("Тестирование TransactionService")
+@DisplayName("Тесты TransactionService")
 class TransactionServiceTest {
 
     private val transRepository = mock<TransRepository>()
@@ -31,7 +31,7 @@ class TransactionServiceTest {
     }
 
     @Test
-    @DisplayName("Успешное создание начальной транзакции")
+    @DisplayName("Успешное создание начальной транзакции в статусе PROCESSING")
     fun testCreateTransactionSuccess() {
         whenever(transRepository.existsById(testUuid)).thenReturn(false)
         whenever(transRepository.save(any<AppDispatcherTrans>())).thenAnswer { it.arguments[0] }
@@ -47,7 +47,7 @@ class TransactionServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка: дубликат requestId при создании транзакции")
+    @DisplayName("Дубликат requestId при создании транзакции возвращает 409 Conflict")
     fun testCreateTransactionDuplicateRequestId() {
         whenever(transRepository.existsById(testUuid)).thenReturn(true)
 
@@ -59,7 +59,7 @@ class TransactionServiceTest {
     }
 
     @Test
-    @DisplayName("Успешная фиксация ответа ")
+    @DisplayName("Успешная фиксация ответа переводит транзакцию в статус SUCCESS")
     fun testRecordSuccess() {
         val existingTrans = AppDispatcherTrans().apply {
             id = testUuid
@@ -78,7 +78,7 @@ class TransactionServiceTest {
     }
 
     @Test
-    @DisplayName("Фиксация ошибки в транзакционной таблице")
+    @DisplayName("Фиксация ошибки переводит транзакцию в статус ERROR с кодом и описанием")
     fun testRecordError() {
         val existingTrans = AppDispatcherTrans().apply {
             id = testUuid

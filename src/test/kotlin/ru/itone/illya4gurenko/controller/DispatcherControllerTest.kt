@@ -23,7 +23,7 @@ import ru.itone.illya4gurenko.service.TransactionService
 import java.util.UUID
 
 @WebMvcTest(DispatcherController::class)
-@DisplayName("Тестирование DispatcherController")
+@DisplayName("Тесты DispatcherController")
 class DispatcherControllerTest {
 
     @Autowired
@@ -38,7 +38,7 @@ class DispatcherControllerTest {
     private val testRequestId = UUID.randomUUID().toString()
 
     @Test
-    @DisplayName("Успешный запрос на /get-datasource-by-account (200 OK и snake_case jdbc_url)")
+    @DisplayName("Успешный запрос /get-datasource-by-account возвращает 200 OK и jdbc_url в snake_case")
     fun testGetDatasourceSuccess() {
         val mockResponse = ResponseBodyDto(
             requestId = testRequestId,
@@ -84,7 +84,7 @@ class DispatcherControllerTest {
     }
 
     @Test
-    @DisplayName("Успешный запрос на эндпоинт /get-datasoure-by-account")
+    @DisplayName("Успешный запрос через алиас /get-datasoure-by-account возвращает 200 OK")
     fun testGetDatasoureTypoUrlSuccess() {
         val mockResponse = ResponseBodyDto(
             requestId = testRequestId,
@@ -118,7 +118,7 @@ class DispatcherControllerTest {
     }
 
     @Test
-    @DisplayName("Ошибка валидации: пустой список account -> 400 Bad Request")
+    @DisplayName("Пустой список account возвращает 400 Bad Request с кодом VALIDATION_ERROR")
     fun testValidationEmptyAccounts() {
         val jsonPayload = """
             {
@@ -141,7 +141,7 @@ class DispatcherControllerTest {
     }
 
     @Test
-    @DisplayName("Ошибка валидации: невалидный UUID в requestId -> 400 Bad Request")
+    @DisplayName("Невалидный UUID в requestId возвращает 400 Bad Request с кодом VALIDATION_ERROR")
     fun testValidationInvalidUuid() {
         val jsonPayload = """
             {
@@ -164,7 +164,7 @@ class DispatcherControllerTest {
     }
 
     @Test
-    @DisplayName("Ошибка авторизации: ACCESS_DENIED -> 403 Forbidden")
+    @DisplayName("Ошибка авторизации ACCESS_DENIED возвращает 403 Forbidden")
     fun testAuthDenied() {
         whenever(dispatcherService.processRequest(anyOrNull(), anyOrNull(), any()))
             .thenThrow(DispatcherException(testRequestId, "ACCESS_DENIED", "Access denied", HttpStatus.FORBIDDEN))

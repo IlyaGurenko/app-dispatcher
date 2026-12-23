@@ -18,7 +18,7 @@ bin/
 !**/src/test/**/bin/
 
 ### IntelliJ IDEA ###
-.idea
+.idea/
 *.iws
 *.iml
 *.ipr
@@ -40,8 +40,17 @@ out/
 .kotlin
 
 ### Logs & Env ###
-/logs
+logs/
 *.log
 .env
 *.hprof
+
+### Local & Helper Files ###
+*.http
+populate_million_accounts.sql
+.ai-notes/
+AGENTS.md
+AGGENTS.md
+CLAUDE.md
+GEMINI.md
 

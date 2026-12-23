@@ -11,13 +11,14 @@ import org.springframework.context.ApplicationContext
  * интеграционный тест проверки поднятия контекста приложения
  */
 @SpringBootTest
+@DisplayName("Тесты интеграционной загрузки контекста приложения")
 class ContextLoadIntegrationTest {
 
     @Autowired
     private lateinit var applicationContext: ApplicationContext
 
     @Test
-    @DisplayName("проверка поднятия контекста")
+    @DisplayName("Интеграционный контекст Spring Boot успешно загружается")
     fun contextLoads() {
         assertNotNull(applicationContext)
     }

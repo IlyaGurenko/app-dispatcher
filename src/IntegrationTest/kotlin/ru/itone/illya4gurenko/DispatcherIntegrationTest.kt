@@ -27,7 +27,7 @@ import java.util.UUID
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@DisplayName("интеграционное тестирование app-dispatcher")
+@DisplayName("Тесты интеграции маршрутизации счетов app-dispatcher")
 class DispatcherIntegrationTest {
 
     @Autowired
@@ -87,7 +87,7 @@ class DispatcherIntegrationTest {
     }
 
     @Test
-    @DisplayName("успешный роутинг счетов с группировкой по jdbc_url и сохранением транзакции")
+    @DisplayName("Успешный роутинг счетов с группировкой по jdbc_url и сохранением транзакции")
     fun testGetDatasourceByAccountSuccess() {
         val requestId = UUID.randomUUID().toString()
         val authHeader = "Basic " + Base64.getEncoder().encodeToString("APP_CHANGER:12345678".toByteArray())
@@ -133,7 +133,7 @@ class DispatcherIntegrationTest {
     }
 
     @Test
-    @DisplayName("успешный запрос через алиас /get-datasoure-by-account и заголовок Basic")
+    @DisplayName("Успешный запрос через алиас /get-datasoure-by-account и заголовок Basic")
     fun testTypoEndpointWithCustomBasicHeader() {
         val requestId = UUID.randomUUID().toString()
         val authHeader = "Basic " + Base64.getEncoder().encodeToString("APP_CHANGER:12345678".toByteArray())
@@ -165,7 +165,7 @@ class DispatcherIntegrationTest {
     }
 
     @Test
-    @DisplayName("отказ в доступе 403 при неверном пароле и фиксация ошибки в бд")
+    @DisplayName("Отказ в доступе 403 при неверном пароле и фиксация ошибки в БД")
     fun testInvalidPasswordForbidden() {
         val requestId = UUID.randomUUID().toString()
         val wrongAuthHeader = "Basic " + Base64.getEncoder().encodeToString("APP_CHANGER:wrong_password".toByteArray())
@@ -198,7 +198,7 @@ class DispatcherIntegrationTest {
     }
 
     @Test
-    @DisplayName("ошибка 401 при отсутствии заголовка авторизации")
+    @DisplayName("Ошибка 401 при отсутствии заголовка авторизации и фиксация ошибки в БД")
     fun testMissingAuthHeaderUnauthorized() {
         val requestId = UUID.randomUUID().toString()
 
@@ -228,7 +228,7 @@ class DispatcherIntegrationTest {
     }
 
     @Test
-    @DisplayName("ошибка валидации 400 при некорректном формате uuid")
+    @DisplayName("Ошибка валидации 400 при некорректном формате UUID")
     fun testInvalidUuidBadRequest() {
         val authHeader = "Basic " + Base64.getEncoder().encodeToString("APP_CHANGER:12345678".toByteArray())
 

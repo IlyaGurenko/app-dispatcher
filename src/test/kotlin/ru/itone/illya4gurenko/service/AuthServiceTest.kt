@@ -12,7 +12,7 @@ import ru.itone.illya4gurenko.exception.DispatcherException
 import ru.itone.illya4gurenko.repository.PermissionRepository
 import java.util.Base64
 
-@DisplayName("Тестирование AuthService")
+@DisplayName("Тесты AuthService")
 class AuthServiceTest {
 
     private val permissionRepository = Mockito.mock(PermissionRepository::class.java)
@@ -68,7 +68,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка: отсутствует заголовок авторизации")
+    @DisplayName("Отсутствие заголовка авторизации возвращает 401 Unauthorized")
     fun testAuthenticateMissingHeader() {
         val ex = assertThrows(DispatcherException::class.java) {
             authService.authenticate(null, null, testLogin)
@@ -78,7 +78,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка: невалидный Base64")
+    @DisplayName("Невалидный Base64 в заголовке авторизации возвращает 401 Unauthorized")
     fun testAuthenticateInvalidBase64() {
         val ex = assertThrows(DispatcherException::class.java) {
             authService.authenticate("Basic !!!not-base-64!!!", null, testLogin)
@@ -87,7 +87,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка: отсутствует двоеточие в учетных данных")
+    @DisplayName("Отсутствие двоеточия в учётных данных возвращает 401 Unauthorized")
     fun testAuthenticateNoColon() {
         val token = Base64.getEncoder().encodeToString("nocolonhere".toByteArray())
         val ex = assertThrows(DispatcherException::class.java) {
@@ -97,7 +97,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка: пользователь не найден в БД")
+    @DisplayName("Неизвестный пользователь возвращает 403 Forbidden")
     fun testAuthenticateUserNotFound() {
         Mockito.`when`(permissionRepository.findByLogin("UNKNOWN")).thenReturn(null)
         val header = buildHeader("UNKNOWN", testPassword)
@@ -110,7 +110,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка: неверный пароль")
+    @DisplayName("Неверный пароль возвращает 403 Forbidden")
     fun testAuthenticateWrongPassword() {
         val permission = AppDispatcherPermission().apply {
             login = testLogin
@@ -127,7 +127,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка: permission != 1")
+    @DisplayName("Отключённое право доступа (permission != 1) возвращает 403 Forbidden")
     fun testAuthenticatePermissionDisabled() {
         val permission = AppDispatcherPermission().apply {
             login = testLogin
@@ -144,7 +144,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка: systemId не совпадает с логином")
+    @DisplayName("Несовпадение systemId с логином возвращает 403 Forbidden")
     fun testAuthenticateSystemIdMismatch() {
         val permission = AppDispatcherPermission().apply {
             login = testLogin

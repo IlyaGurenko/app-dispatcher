@@ -20,7 +20,7 @@ import ru.itone.illya4gurenko.exception.DispatcherException
 import ru.itone.illya4gurenko.repository.DatasourceRepository
 import java.util.UUID
 
-@DisplayName("Тестирование DispatcherService")
+@DisplayName("Тесты DispatcherService")
 class DispatcherServiceTest {
 
     private val authService = mock<AuthService>()
@@ -106,7 +106,7 @@ class DispatcherServiceTest {
     }
 
     @Test
-    @DisplayName("Ошибка авторизации: фиксируется ошибка в транзакции и пробрасывается DispatcherException")
+    @DisplayName("Ошибка авторизации фиксируется в транзакции и пробрасывает DispatcherException")
     fun testProcessRequestAuthFailure() {
         val request = RequestBodyDto(
             data = RequestDataDto(

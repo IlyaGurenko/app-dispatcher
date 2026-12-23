@@ -26,7 +26,7 @@ import java.util.UUID
  * модульные тесты контроллера регистрации счетов
  */
 @WebMvcTest(RegisterAccountController::class)
-@DisplayName("тестирование RegisterAccountController")
+@DisplayName("Тесты RegisterAccountController")
 class RegisterAccountControllerTest {
 
     @Autowired
@@ -41,7 +41,7 @@ class RegisterAccountControllerTest {
     private val testBatchUuid = UUID.randomUUID()
 
     @Test
-    @DisplayName("успешный прием пачки счетов на /register-account (200 ACCEPTED)")
+    @DisplayName("Успешный приём пачки счетов на /register-account возвращает 200 OK и статус ACCEPTED")
     fun testRegisterAccountSuccess() {
         whenever(registerAccountService.registerAccount(anyOrNull(), anyOrNull(), any()))
             .thenReturn(RegisterAccountResponseDto(batchUuid = testBatchUuid, status = "ACCEPTED"))
@@ -73,7 +73,7 @@ class RegisterAccountControllerTest {
     }
 
     @Test
-    @DisplayName("ошибка 400 при пустом списке targets в /register-account")
+    @DisplayName("Пустой список targets в /register-account возвращает 400 Bad Request")
     fun testRegisterAccountValidationError() {
         val jsonPayload = """
             {
@@ -94,7 +94,7 @@ class RegisterAccountControllerTest {
     }
 
     @Test
-    @DisplayName("ошибка 409 при дублирующемся batchUuid в /register-account")
+    @DisplayName("Дублирующийся batchUuid в /register-account возвращает 409 Conflict")
     fun testRegisterAccountDuplicateUuid() {
         whenever(registerAccountService.registerAccount(anyOrNull(), anyOrNull(), any()))
             .thenThrow(
@@ -132,7 +132,7 @@ class RegisterAccountControllerTest {
     }
 
     @Test
-    @DisplayName("успешная проверка статуса пачки на /check-register/{uuid}")
+    @DisplayName("Проверка статуса пачки на /check-register/{uuid} возвращает 200 OK и COMPLETED")
     fun testCheckRegisterCompleted() {
         whenever(registerAccountService.checkRegister(anyOrNull(), anyOrNull(), any()))
             .thenReturn(
@@ -154,7 +154,7 @@ class RegisterAccountControllerTest {
     }
 
     @Test
-    @DisplayName("ошибка 404 если пачка не найдена в /check-register/{uuid}")
+    @DisplayName("Несуществующая пачка в /check-register/{uuid} возвращает 404 Not Found")
     fun testCheckRegisterNotFound() {
         whenever(registerAccountService.checkRegister(anyOrNull(), anyOrNull(), any()))
             .thenThrow(
