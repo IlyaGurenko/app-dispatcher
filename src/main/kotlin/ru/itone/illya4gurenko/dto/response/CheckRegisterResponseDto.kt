@@ -3,7 +3,7 @@ package ru.itone.illya4gurenko.dto.response
 import java.util.UUID
 
 /**
- * dto ответа проверки статуса регистрации пачки счетов
+ * DTO ответа проверки текущего статуса асинхронной регистрации пачки счетов.
  */
 data class CheckRegisterResponseDto(
     val batchUuid: UUID,

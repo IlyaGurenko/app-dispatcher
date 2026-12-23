@@ -1,7 +1,7 @@
 package ru.itone.illya4gurenko.dto
 
 /**
- * блок описания ошибки в ответе
+ * DTO с кодом и текстовым описанием ошибки в ответе сервиса.
  */
 data class ErrorDto(
     val code: String? = null,

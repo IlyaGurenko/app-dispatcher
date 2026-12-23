@@ -5,12 +5,15 @@ import org.springframework.boot.runApplication
 import org.springframework.scheduling.annotation.EnableAsync
 
 /**
- * точка входа сервиса app-dispatcher
+ * Главный класс конфигурации и запуска сервиса app-dispatcher.
  */
 @SpringBootApplication
 @EnableAsync
 class AppDispatcherApplication
 
+/**
+ * Точка входа для запуска Spring Boot приложения app-dispatcher.
+ */
 fun main(args: Array<String>) {
 	runApplication<AppDispatcherApplication>(*args)
 }

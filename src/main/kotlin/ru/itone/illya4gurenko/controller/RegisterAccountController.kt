@@ -16,14 +16,14 @@ import ru.itone.illya4gurenko.service.RegisterAccountService
 import java.util.UUID
 
 /**
- * контроллер асинхронной регистрации счетов и проверки статуса пачки
+ * REST-контроллер для асинхронной регистрации счетов и проверки статуса обработки пачки.
  */
 @RestController
 class RegisterAccountController(
     private val registerAccountService: RegisterAccountService
 ) {
     /**
-     * эндпоинт приема пачки счетов на асинхронную регистрацию
+     * Принимает пачку счетов на асинхронную регистрацию в таблице источников данных.
      */
     @PostMapping("/register-account")
     fun registerAccount(
@@ -35,7 +35,7 @@ class RegisterAccountController(
     }
 
     /**
-     * эндпоинт проверки статуса регистрации пачки счетов по uuid
+     * Возвращает текущий статус асинхронной регистрации пачки счетов по ее идентификатору.
      */
     @GetMapping("/check-register/{uuid}")
     fun checkRegister(

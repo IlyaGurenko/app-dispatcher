@@ -14,13 +14,16 @@ import ru.itone.illya4gurenko.dto.response.ResponseBodyDto
 import ru.itone.illya4gurenko.service.DispatcherService
 
 /**
- * контроллер получения источников данных по счетам
+ * REST-контроллер для маршрутизации и получения источников данных по списку банковских счетов.
  */
 @RestController
 class DispatcherController(private val dispatcherService: DispatcherService) {
 
     private val log = LoggerFactory.getLogger(DispatcherController::class.java)
 
+    /**
+     * Тестовый эндпоинт для записи сообщения уровня ERROR в журнал и проверки сбора логов.
+     */
     @GetMapping("/test-error")
     fun testError(): ResponseEntity<String> {
         log.error("Hello world")
@@ -28,7 +31,7 @@ class DispatcherController(private val dispatcherService: DispatcherService) {
     }
 
     /**
-     * эндпоинт получения источников данных по счетам
+     * Принимает запрос на поиск целевых JDBC-источников данных по переданному списку счетов.
      */
     @PostMapping("/get-datasource-by-account", "/get-datasoure-by-account")
     fun getDatasourceByAccount(

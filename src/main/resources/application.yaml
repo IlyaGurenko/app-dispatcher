@@ -65,3 +65,11 @@ spring:
     properties:
       hibernate:
         globally_quoted_identifiers: true
+
+logging:
+  config: classpath:file-logback.xml
+
+app-dispatcher:
+  dynamic:
+    log:
+      path: ./logs

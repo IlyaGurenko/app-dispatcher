@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotNull
 import ru.itone.illya4gurenko.dto.ErrorDto
 
 /**
- * корневой dto входящего запроса к диспетчеру
+ * Корневой DTO входящего REST-запроса на получение источников данных по счетам.
  */
 data class RequestBodyDto(
     @NotNull(message = "Поле data обязательно")

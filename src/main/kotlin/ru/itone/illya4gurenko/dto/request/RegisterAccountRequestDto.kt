@@ -8,7 +8,7 @@ import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
- * dto входящего запроса на регистрацию пачки счетов
+ * DTO входящего запроса на асинхронную регистрацию пачки банковских счетов.
  */
 data class RegisterAccountRequestDto(
     @NotNull val batchUuid: UUID,

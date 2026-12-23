@@ -1,6 +1,7 @@
 package ru.itone.illya4gurenko.service
 
 import io.micrometer.core.instrument.MeterRegistry
+import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -15,7 +16,7 @@ import tools.jackson.databind.ObjectMapper
 import java.util.UUID
 
 /**
- * сервис приема и проверки статуса асинхронной регистрации счетов
+ * Сервис приема пачек на асинхронную регистрацию счетов и проверки их статуса.
  */
 @Service
 class RegisterAccountService(
@@ -25,12 +26,15 @@ class RegisterAccountService(
     private val objectMapper: ObjectMapper,
     private val meterRegistry: MeterRegistry
 ) {
+    private val log = LoggerFactory.getLogger(RegisterAccountService::class.java)
+
     companion object {
         private const val REGISTRATIONS_METRIC = "itone_dispatcher_registrations_total"
     }
 
     /**
-     * прием пачки счетов на асинхронную регистрацию с проверкой прав и дублей
+     * Аутентифицирует вызывающую систему, проверяет уникальность пачки счетов,
+     * сохраняет ее в статусе IN_PROGRESS и запускает фоновую обработку.
      */
     fun registerAccount(
         authHeader: String?,
@@ -41,6 +45,7 @@ class RegisterAccountService(
 
         if (registerBatchRepository.existsById(request.batchUuid)) {
             countRegistration("duplicate")
+            log.warn("Duplicate registration batch rejected: batchUuid={}, sourceSystem={}", request.batchUuid, request.sourceSystem)
             throw DispatcherException(
                 requestId = request.batchUuid.toString(),
                 errorCode = "DUPLICATE_BATCH_UUID",
@@ -59,6 +64,7 @@ class RegisterAccountService(
             registerBatchRepository.saveAndFlush(newBatch)
         } catch (e: DataIntegrityViolationException) {
             countRegistration("duplicate")
+            log.warn("Duplicate registration batch rejected on persist: batchUuid={}, sourceSystem={}", request.batchUuid, request.sourceSystem)
             throw DispatcherException(
                 requestId = request.batchUuid.toString(),
                 errorCode = "DUPLICATE_BATCH_UUID",
@@ -69,6 +75,10 @@ class RegisterAccountService(
 
         registerAccountAsyncWorker.processBatch(request)
         countRegistration("accepted")
+        log.info(
+            "Accepted account registration batch: batchUuid={}, sourceSystem={}, targetsCount={}",
+            request.batchUuid, request.sourceSystem, request.targets.size
+        )
 
         return RegisterAccountResponseDto(
             batchUuid = request.batchUuid,
@@ -77,12 +87,13 @@ class RegisterAccountService(
     }
 
     /**
-     * проверка текущего статуса регистрации пачки счетов по uuid
+     * Проверяет права доступа и возвращает текущий статус регистрации пачки счетов по ее UUID.
      */
     fun checkRegister(authHeader: String?, basicHeader: String?, uuid: UUID): CheckRegisterResponseDto {
         authService.authenticate(authHeader, basicHeader, null)
 
         val batch = registerBatchRepository.findById(uuid).orElseThrow {
+            log.warn("Registration batch not found: batchUuid={}", uuid)
             DispatcherException(
                 requestId = uuid.toString(),
                 errorCode = "BATCH_NOT_FOUND",
@@ -91,15 +102,18 @@ class RegisterAccountService(
             )
         }
 
+        val status = batch.status ?: "IN_PROGRESS"
+        log.debug("Checked registration batch status: batchUuid={}, status={}", uuid, status)
+
         return CheckRegisterResponseDto(
             batchUuid = uuid,
-            status = batch.status ?: "IN_PROGRESS",
+            status = status,
             errorMessage = batch.errorMessage
         )
     }
 
     /**
-     * учитывает итог приема пачки: accepted/duplicate
+     * Увеличивает счетчик метрики приема пачек регистрации с указанным итоговым тегом.
      */
     private fun countRegistration(result: String) {
         meterRegistry.counter(REGISTRATIONS_METRIC, "result", result).increment()

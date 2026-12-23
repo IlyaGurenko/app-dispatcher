@@ -3,7 +3,7 @@ package ru.itone.illya4gurenko.dto.response
 import ru.itone.illya4gurenko.dto.ErrorDto
 
 /**
- * корневой dto ответа от сервиса диспетчера
+ * Корневой DTO ответа сервиса диспетчера с результатом маршрутизации или описанием ошибки.
  */
 data class ResponseBodyDto(
     val requestId: String? = null,

@@ -10,7 +10,7 @@ import java.time.ZonedDateTime
 import java.util.UUID
 
 /**
- * сущность учета пачек асинхронной регистрации счетов
+ * JPA-сущность таблицы учета пачек асинхронной регистрации счетов и их статусов.
  */
 @Entity
 @Table(name = "APP_DISPATCHER_REGISTER_BATCH", schema = "ACC_APP_DISPATCHER")

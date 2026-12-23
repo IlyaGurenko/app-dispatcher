@@ -13,7 +13,7 @@ import java.util.UUID
 
 
 /**
- * асинхронный воркер фоновой регистрации счетов в таблице источников данных
+ * Асинхронный обработчик фоновой регистрации банковских счетов в таблице источников данных.
  */
 @Service
 class RegisterAccountAsyncWorker(
@@ -22,17 +22,18 @@ class RegisterAccountAsyncWorker(
     private val transactionTemplate: TransactionTemplate,
     private val meterRegistry: MeterRegistry
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
+    private val log = LoggerFactory.getLogger(RegisterAccountAsyncWorker::class.java)
 
     companion object {
         private const val REGISTRATIONS_METRIC = "itone_dispatcher_registrations_total"
     }
 
     /**
-     * асинхронная обработка пачки: сохранение или обновление маршрутов счетов и смена статуса пачки
+     * Асинхронно сохраняет или обновляет привязки счетов к источникам данных и переводит пачку в итоговый статус.
      */
     @Async
     fun processBatch(request: RegisterAccountRequestDto) {
+        log.info("Started processing registration batch: batchUuid={}, targetsCount={}", request.batchUuid, request.targets.size)
         try {
             transactionTemplate.executeWithoutResult {
                 for (target in request.targets) {
@@ -52,8 +53,9 @@ class RegisterAccountAsyncWorker(
                 updateBatchStatus(request.batchUuid, "COMPLETED", null)
             }
             countRegistration("completed")
+            log.info("Completed registration batch: batchUuid={}", request.batchUuid)
         } catch (e: Exception) {
-            log.error("Failed to process register batchUuid={}", request.batchUuid, e)
+            log.error("Failed to process registration batch: batchUuid={}", request.batchUuid, e)
             transactionTemplate.executeWithoutResult {
                 updateBatchStatus(request.batchUuid, "FAILED", e.message ?: e.javaClass.simpleName)
             }
@@ -62,17 +64,21 @@ class RegisterAccountAsyncWorker(
     }
 
     /**
-     * учитывает итог фоновой регистрации пачки: completed/failed
+     * Увеличивает счетчик метрики фоновой обработки пачек с указанным результатом.
      */
     private fun countRegistration(result: String) {
         meterRegistry.counter(REGISTRATIONS_METRIC, "result", result).increment()
     }
 
     /**
-     * обновление финального статуса и сообщения об ошибке по пачке регистрации
+     * Обновляет статус и сообщение об ошибке для указанной пачки регистрации в базе данных.
      */
     private fun updateBatchStatus(batchUuid: UUID, status: String, errorMessage: String?) {
-        val batch = registerBatchRepository.findById(batchUuid).orElse(null) ?: return
+        val batch = registerBatchRepository.findById(batchUuid).orElse(null)
+        if (batch == null) {
+            log.warn("Registration batch not found for status update: batchUuid={}, status={}", batchUuid, status)
+            return
+        }
         batch.status = status
         batch.errorMessage = errorMessage
         registerBatchRepository.save(batch)

@@ -3,7 +3,7 @@ package ru.itone.illya4gurenko.dto.response
 import com.fasterxml.jackson.annotation.JsonProperty
 
 /**
- * сопоставление jdbc_url со списком привязанных счетов
+ * DTO сопоставления адреса JDBC-источника данных со списком привязанных к нему счетов.
  */
 data class ResponseDatasourceDto(
     @JsonProperty("jdbc_url")

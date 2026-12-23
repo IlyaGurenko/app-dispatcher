@@ -14,14 +14,14 @@ import java.net.http.HttpResponse
 import java.time.Duration
 
 /**
- * Загружает настройки из sys-config-server и добавляет их в Environment
- * с НИЗШИМ приоритетом: переменные окружения и локальные конфиги перекрывают значения из Git.
- *
- * Активация: SYS_CONFIG_ENABLED=true или задан SYS_CONFIG_SERVER_URL.
- * Отключение: SYS_CONFIG_ENABLED=false (поведение как до интеграции).
+ * Загружает внешние настройки из sys-config-server и добавляет их в окружение Spring
+ * с приоритетом ниже системных переменных окружения, но выше локальных конфигураций.
  */
 class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
 
+    /**
+     * Считывает параметры подключения к серверу конфигураций и подгружает свойства в окружение приложения.
+     */
     override fun postProcessEnvironment(environment: ConfigurableEnvironment, application: SpringApplication) {
         val explicitUrl = setting(environment, "SYS_CONFIG_SERVER_URL", null)
         val enabledByFlag = setting(environment, "SYS_CONFIG_ENABLED", "false").toBoolean()
@@ -29,7 +29,7 @@ class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
             (explicitUrl != null || enabledByFlag)
 
         if (!enabled) {
-            log.info("sys-config-server disabled (SYS_CONFIG_ENABLED/SYS_CONFIG_SERVER_URL not set), using local configuration")
+            log.info("Config server is disabled (SYS_CONFIG_ENABLED/SYS_CONFIG_SERVER_URL not set), using local configuration")
             return
         }
 
@@ -44,7 +44,7 @@ class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
         try {
             val properties = fetch(url, retries, delayMs)
             if (properties.isEmpty()) {
-                log.warn("sys-config-server returned no properties for application '{}' profile '{}'", app, profile)
+                log.warn("Config server returned no properties: application={}, profile={}", app, profile)
             } else {
                 val source = MapPropertySource(PROPERTY_SOURCE_NAME, properties)
                 // Приоритет: env > sys-config-server > локальные конфиги.
@@ -54,7 +54,7 @@ class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
                     environment.propertySources.addFirst(source)
                 }
                 log.info(
-                    "Loaded {} properties from {} (application={}, profile={})",
+                    "Loaded config properties: count={}, url={}, application={}, profile={}",
                     properties.size, url, app, profile
                 )
             }
@@ -62,10 +62,13 @@ class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
             if (failFast) {
                 throw IllegalStateException("Failed to load configuration from $url", e)
             }
-            log.error("Failed to load configuration from $url. Continuing with local configuration", e)
+            log.error("Failed to load configuration from {}, continuing with local configuration", url, e)
         }
     }
 
+    /**
+     * Выполняет загрузку свойств с сервера конфигураций с заданным числом повторных попыток и задержкой.
+     */
     private fun fetch(url: String, retries: Int, delayMs: Long): Map<String, String> {
         var last: Exception? = null
         for (attempt in 1..retries) {
@@ -73,7 +76,7 @@ class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
                 return fetchOnce(url)
             } catch (e: Exception) {
                 last = e
-                log.warn("Attempt {}/{} to load config from {} failed: {}", attempt, retries, url, e.toString())
+                log.warn("Config fetch attempt {}/{} failed: url={}, reason={}", attempt, retries, url, e.toString())
                 if (attempt < retries && delayMs > 0) {
                     Thread.sleep(delayMs)
                 }
@@ -82,6 +85,9 @@ class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
         throw last ?: IllegalStateException("Failed to fetch config: $url")
     }
 
+    /**
+     * Выполняет одиночный HTTP-запрос к серверу конфигураций и разбирает блок properties из JSON-ответа.
+     */
     private fun fetchOnce(url: String): Map<String, String> {
         val request = HttpRequest.newBuilder(URI.create(url))
             .timeout(Duration.ofSeconds(5))
@@ -105,8 +111,14 @@ class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
         return result
     }
 
+    /**
+     * Проверяет, соответствует ли строковое значение булевому флагу false без учета регистра.
+     */
     private fun isFalse(value: String?): Boolean = value != null && "false".equals(value.trim(), ignoreCase = true)
 
+    /**
+     * Возвращает строковое значение настройки из переменных окружения или Spring Environment с подстановкой значения по умолчанию.
+     */
     private fun setting(environment: ConfigurableEnvironment, name: String, defaultValue: String?): String? {
         var value = System.getenv(name)
         if (value == null) {
@@ -115,12 +127,21 @@ class ConfigServerEnvironmentPostProcessor : EnvironmentPostProcessor {
         return if (value.isNullOrBlank()) defaultValue else value.trim()
     }
 
+    /**
+     * Читает целочисленную настройку из окружения или возвращает значение по умолчанию при ее отсутствии.
+     */
     private fun intSetting(environment: ConfigurableEnvironment, name: String, defaultValue: Int): Int =
         setting(environment, name, null)?.toIntOrNull() ?: defaultValue
 
+    /**
+     * Читает числовую настройку типа Long из окружения или возвращает значение по умолчанию.
+     */
     private fun longSetting(environment: ConfigurableEnvironment, name: String, defaultValue: Long): Long =
         setting(environment, name, null)?.toLongOrNull() ?: defaultValue
 
+    /**
+     * Удаляет завершающий символ косой черты из базового URL при его наличии.
+     */
     private fun stripTrailingSlash(value: String): String =
         if (value.endsWith("/")) value.substring(0, value.length - 1) else value
 

@@ -13,24 +13,24 @@ import java.time.ZonedDateTime
 import java.util.UUID
 
 /**
- * сервис логирования и аудита транзакций диспетчера в базе данных
+ * Сервис аудита и фиксации состояния транзакций диспетчера в базе данных.
  */
 @Service
 class TransactionService(
     private val transRepository: TransRepository,
     private val objectMapper: ObjectMapper
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
+    private val log = LoggerFactory.getLogger(TransactionService::class.java)
 
     /**
-     * создание начальной записи в транзакционной таблице со статусом PROCESSING
+     * Создает начальную запись транзакции в отдельной БД-транзакции со статусом PROCESSING и проверяет дубликаты requestId.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun createTransaction(requestId: String, systemId: String?, requestBody: Any?): AppDispatcherTrans {
         val uuid = parseUuid(requestId)
 
         if (transRepository.existsById(uuid)) {
-            log.warn("transaction already exists: requestId={}", requestId)
+            log.warn("Transaction already exists: requestId={}", requestId)
             throw DispatcherException(
                 requestId = requestId,
                 errorCode = "DUPLICATE_REQUEST_ID",
@@ -51,11 +51,13 @@ class TransactionService(
             updTs = ZonedDateTime.now()
         }
 
-        return transRepository.save(trans)
+        val saved = transRepository.save(trans)
+        log.debug("Created transaction record: requestId={}, systemId={}", requestId, systemId)
+        return saved
     }
 
     /**
-     * фиксация успешного ответа в транзакционной таблице
+     * Сохраняет успешный результат обработки запроса в транзакционной таблице.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun recordSuccess(requestId: String, responseBody: Any?): AppDispatcherTrans {
@@ -76,11 +78,13 @@ class TransactionService(
         trans.respData = jsonResp
         trans.updTs = ZonedDateTime.now()
 
-        return transRepository.save(trans)
+        val saved = transRepository.save(trans)
+        log.debug("Recorded successful transaction: requestId={}", requestId)
+        return saved
     }
 
     /**
-     * фиксация ошибки обработки в транзакционной таблице
+     * Фиксирует ошибочный исход обработки запроса в транзакционной таблице.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun recordError(
@@ -120,16 +124,19 @@ class TransactionService(
         trans.respData = jsonResp
         trans.updTs = ZonedDateTime.now()
 
-        return transRepository.save(trans)
+        val saved = transRepository.save(trans)
+        log.debug("Recorded error transaction: requestId={}, errorCode={}", requestId, errorCode)
+        return saved
     }
 
     /**
-     * валидация и парсинг строкового requestId в формат uuid
+     * Проверяет и преобразует строковый идентификатор запроса в объект UUID.
      */
     private fun parseUuid(requestId: String): UUID {
         return try {
             UUID.fromString(requestId.trim())
         } catch (e: Exception) {
+            log.warn("Invalid requestId UUID format: requestId={}", requestId)
             throw DispatcherException(
                 requestId = requestId,
                 errorCode = "INVALID_REQUEST_ID",
@@ -140,7 +147,7 @@ class TransactionService(
     }
 
     /**
-     * сериализация объекта в json-строку
+     * Сериализует произвольный объект в JSON-строку для сохранения в полях аудита.
      */
     private fun serializeToJson(obj: Any?): String? {
         if (obj == null) return null
@@ -148,7 +155,7 @@ class TransactionService(
         return try {
             objectMapper.writeValueAsString(obj)
         } catch (e: Exception) {
-            log.error("failed to serialize object to json: {}", e.message)
+            log.error("Failed to serialize object to JSON", e)
             obj.toString()
         }
     }

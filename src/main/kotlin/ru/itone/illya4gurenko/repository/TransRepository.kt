@@ -6,7 +6,7 @@ import ru.itone.illya4gurenko.entity.AppDispatcherTrans
 import java.util.UUID
 
 /**
- * репозиторий для сохранения аудита транзакций
+ * JPA-репозиторий для сохранения и чтения записей аудита транзакций диспетчера.
  */
 @Repository
 interface TransRepository : JpaRepository<AppDispatcherTrans, UUID>

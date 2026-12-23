@@ -13,21 +13,21 @@ import ru.itone.illya4gurenko.dto.response.ResponseBodyDto
 import ru.itone.illya4gurenko.service.TransactionService
 
 /**
- * глобальный обработчик исключений и ошибок валидации
+ * Глобальный обработчик исключений и ошибок валидации для REST-контроллеров сервиса.
  */
 @RestControllerAdvice
 class GlobalExceptionHandler(
     private val transactionService: TransactionService? = null
 ) {
 
-    private val log = LoggerFactory.getLogger(javaClass)
+    private val log = LoggerFactory.getLogger(GlobalExceptionHandler::class.java)
 
     companion object {
         private const val SYSTEM_ID = "APP_DISPATCHER"
     }
 
     /**
-     * обработка ошибок spring validation (некорректные или отсутствующие поля)
+     * Обрабатывает ошибки валидации входящих DTO и при наличии requestId фиксирует ошибку в таблице транзакций.
      */
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidationException(ex: MethodArgumentNotValidException): ResponseEntity<ResponseBodyDto> {
@@ -36,6 +36,8 @@ class GlobalExceptionHandler(
 
         val fieldsMessage = ex.bindingResult.fieldErrors
             .joinToString("; ") { error -> "${error.field}: ${error.defaultMessage}" }
+
+        log.warn("Request validation failed: requestId={}, details={}", requestId, fieldsMessage)
 
         val response = buildErrorResponse(
             requestId = requestId,
@@ -54,7 +56,7 @@ class GlobalExceptionHandler(
                     reqBody = requestTarget
                 )
             } catch (ignored: Exception) {
-                log.debug("failed to save transaction for invalid request: {}", ignored.message)
+                log.debug("Failed to save transaction for invalid request: requestId={}, reason={}", requestId, ignored.message)
             }
         }
 
@@ -62,11 +64,11 @@ class GlobalExceptionHandler(
     }
 
     /**
-     * обработка некорректного json или пустого тела запроса
+     * Обрабатывает ошибки разбора некорректного JSON или отсутствующего тела HTTP-запроса.
      */
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun handleNotReadableException(ex: HttpMessageNotReadableException): ResponseEntity<ResponseBodyDto> {
-        log.warn("failed to read request body: {}", ex.message)
+        log.warn("Failed to read request body: reason={}", ex.message)
 
         val response = buildErrorResponse(
             requestId = null,
@@ -78,12 +80,12 @@ class GlobalExceptionHandler(
     }
 
     /**
-     * обработка бизнес-ошибок сервиса диспетчера
+     * Обрабатывает бизнес-исключения сервиса диспетчера и формирует ответ с соответствующим HTTP-статусом.
      */
     @ExceptionHandler(DispatcherException::class)
     fun handleDispatcherException(ex: DispatcherException): ResponseEntity<ResponseBodyDto> {
         log.warn(
-            "dispatcher error [requestId={}, code={}]: {}",
+            "Dispatcher business error: requestId={}, code={}, message={}",
             ex.requestId, ex.errorCode, ex.message
         )
 
@@ -97,10 +99,12 @@ class GlobalExceptionHandler(
     }
 
     /**
-     * обработка ситуации отсутствия запрошенного эндпоинта (404)
+     * Обрабатывает обращения к несуществующим эндпоинтам и возвращает статус 404 Not Found.
      */
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException::class)
     fun handleNoResourceFound(ex: org.springframework.web.servlet.resource.NoResourceFoundException): ResponseEntity<ResponseBodyDto> {
+        log.warn("Requested endpoint not found: path={}", ex.resourcePath)
+
         val response = buildErrorResponse(
             requestId = null,
             code = "NOT_FOUND",
@@ -110,11 +114,11 @@ class GlobalExceptionHandler(
     }
 
     /**
-     * обработка всех остальных непредвиденных исключений
+     * Обрабатывает все непредвиденные исключения и возвращает ответ со статусом 500 Internal Server Error.
      */
     @ExceptionHandler(Exception::class)
     fun handleUnexpectedException(ex: Exception): ResponseEntity<ResponseBodyDto> {
-        log.error("unexpected server error", ex)
+        log.error("Unexpected server error", ex)
 
         val response = buildErrorResponse(
             requestId = null,
@@ -126,7 +130,7 @@ class GlobalExceptionHandler(
     }
 
     /**
-     * построение стандартизированного тела ошибки
+     * Формирует стандартизированное тело ответа с описанием ошибки.
      */
     private fun buildErrorResponse(
         requestId: String?,

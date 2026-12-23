@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotEmpty
 import org.hibernate.validator.constraints.UUID
 
 /**
- * блок данных входящего запроса
+ * DTO блока данных входящего запроса с идентификатором системы, UUID запроса и списком счетов.
  */
 data class RequestDataDto(
     @NotBlank(message = "Поле systemId обязательно")

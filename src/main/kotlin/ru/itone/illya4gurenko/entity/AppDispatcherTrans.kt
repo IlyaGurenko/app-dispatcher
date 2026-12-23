@@ -10,7 +10,7 @@ import java.time.ZonedDateTime
 import java.util.UUID
 
 /**
- * сущность аудита и истории транзакций запросов диспетчера
+ * JPA-сущность таблицы аудита и истории транзакций входящих запросов диспетчера.
  */
 @Entity
 @Table(name = "APP_DISPATCHER_TRANS", schema = "ACC_APP_DISPATCHER")

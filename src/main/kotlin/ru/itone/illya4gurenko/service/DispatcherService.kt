@@ -13,7 +13,7 @@ import ru.itone.illya4gurenko.exception.DispatcherException
 import ru.itone.illya4gurenko.repository.DatasourceRepository
 
 /**
- * сервис координации запросов роутинга и поиска источников данных по счетам
+ * Сервис координации запросов маршрутизации и поиска JDBC-источников данных по банковским счетам.
  */
 @Service
 class DispatcherService(
@@ -22,7 +22,7 @@ class DispatcherService(
     private val datasourceRepository: DatasourceRepository,
     private val meterRegistry: MeterRegistry
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
+    private val log = LoggerFactory.getLogger(DispatcherService::class.java)
 
     companion object {
         private const val SYSTEM_ID = "APP_DISPATCHER"
@@ -30,13 +30,8 @@ class DispatcherService(
     }
 
     /**
-     * основной пайплайн обработки запроса:
-     * 1. получение rest-запроса и валидация обязательных полей
-     * 2. создание начальной записи в транзакционной таблице
-     * 3. проверка прав и аутентификация вызывающей системы
-     * 4. получение активных источников данных из базы
-     * 5. группировка счетов по jdbc_url и сбор неразмеченных счетов
-     * 6. фиксация успешного или ошибочного ответа в транзакционной таблице
+     * Выполняет полный цикл обработки запроса поиска источников данных:
+     * проверяет входные данные, аутентифицирует систему, группирует счета по JDBC URL и сохраняет аудит транзакции.
      */
     fun processRequest(
         authHeader: String?,
@@ -60,16 +55,16 @@ class DispatcherService(
         val systemId = requestData.systemId ?: "UNKNOWN"
         val requestedAccounts = requestData.account?.filterNotNull() ?: emptyList()
 
-        log.debug("processing request: requestId={}, systemId={}, accountsCount={}", requestId, systemId, requestedAccounts.size)
+        log.debug("Processing datasource lookup request: requestId={}, systemId={}, accountsCount={}", requestId, systemId, requestedAccounts.size)
 
-        // фиксация начальной записи транзакции в бд
+        // Фиксация начальной записи транзакции в БД.
         transactionService.createTransaction(requestId, systemId, request)
 
         try {
-            // проверка прав вызывающей системы
+            // Проверка прав вызывающей системы.
             authService.authenticate(authHeader, basicHeader, systemId)
 
-            // запрос активных источников данных по списку счетов
+            // Запрос активных источников данных по списку счетов.
             val activeDatasources = datasourceRepository.findAllByAccountInAndStatus(requestedAccounts.toSet(), "ACTIVE")
 
             val accountToUrl = activeDatasources
@@ -79,7 +74,7 @@ class DispatcherService(
             val urlToAccounts = linkedMapOf<String, MutableList<String>>()
             val unmappedAccounts = mutableListOf<String>()
 
-            // группировка счетов по jdbc_url с сохранением исходного порядка
+            // Группировка счетов по jdbc_url с сохранением исходного порядка.
             for (acc in requestedAccounts.distinct()) {
                 val url = accountToUrl[acc]
                 if (url != null) {
@@ -94,11 +89,11 @@ class DispatcherService(
                 datasourceList.add(ResponseDatasourceDto(jdbcUrl = url, account = accList))
             }
             if (unmappedAccounts.isNotEmpty()) {
-                // если для счета не найден jdbc_url, отдаем пустой url
+                // Если для счета не найден jdbc_url, отдаем пустой URL.
                 datasourceList.add(ResponseDatasourceDto(jdbcUrl = "", account = unmappedAccounts))
             }
 
-            // формирование успешного ответа
+            // Формирование успешного ответа.
             val response = ResponseBodyDto(
                 requestId = requestId,
                 systemId = SYSTEM_ID,
@@ -107,16 +102,20 @@ class DispatcherService(
                 data = ResponseDataDto(datasource = datasourceList)
             )
 
-            // сохранение успешного ответа в транзакционную таблицу
+            // Сохранение успешного ответа в транзакционную таблицу.
             transactionService.recordSuccess(requestId, response)
 
             meterRegistry.counter(ROUTES_METRIC, "found", accountToUrl.isNotEmpty().toString()).increment()
+            log.info(
+                "Processed datasource lookup request: requestId={}, systemId={}, matchedAccounts={}, unmappedAccounts={}",
+                requestId, systemId, accountToUrl.size, unmappedAccounts.size
+            )
 
             return response
 
         } catch (ex: DispatcherException) {
-            // фиксация бизнес-ошибки в транзакционной таблице
-            log.warn("request rejected [requestId={}]: {}", requestId, ex.message)
+            // Фиксация бизнес-ошибки в транзакционной таблице.
+            log.warn("Request rejected: requestId={}, code={}, message={}", requestId, ex.errorCode, ex.message)
             val errorResponse = ResponseBodyDto(
                 requestId = requestId,
                 systemId = SYSTEM_ID,
@@ -135,8 +134,8 @@ class DispatcherService(
             throw ex
 
         } catch (ex: Exception) {
-            // фиксация внутренней ошибки в транзакционной таблице
-            log.error("internal error processing request [requestId={}]: {}", requestId, ex.message, ex)
+            // Фиксация внутренней ошибки в транзакционной таблице.
+            log.error("Internal error while processing request: requestId={}", requestId, ex)
             val errorResponse = ResponseBodyDto(
                 requestId = requestId,
                 systemId = SYSTEM_ID,

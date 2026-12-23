@@ -3,7 +3,7 @@ package ru.itone.illya4gurenko.exception
 import org.springframework.http.HttpStatus
 
 /**
- * базовое исключение бизнес-логики сервиса диспетчера
+ * Базовое исключение бизнес-логики сервиса диспетчера с кодом ошибки и HTTP-статусом.
  */
 class DispatcherException(
     val requestId: String?,

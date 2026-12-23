@@ -12,19 +12,18 @@ import java.nio.charset.StandardCharsets
 import java.util.Base64
 
 /**
- * сервис проверки прав и аутентификации вызывающих систем
+ * Сервис аутентификации и проверки прав доступа вызывающих систем по схеме Basic Auth.
  */
 @Service
 class AuthService(
     private val permissionRepository: PermissionRepository,
     private val passwordEncoder: PasswordEncoder = BCryptPasswordEncoder()
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
+    private val log = LoggerFactory.getLogger(AuthService::class.java)
 
     /**
-     * проверка доступа вызывающей системы по заголовку basic auth
-     * извлекает логин и пароль, проверяет наличие в таблице прав,
-     * валидирует bcrypt-хеш и признак активного доступа
+     * Проверяет учетные данные вызывающей системы из заголовка Basic Auth,
+     * сверяет BCrypt-хеш пароля, активность разрешения и соответствие идентификатору системы.
      */
     fun authenticate(
         authHeader: String?,
@@ -33,7 +32,7 @@ class AuthService(
     ): AppDispatcherPermission {
         val rawHeader = selectAuthHeader(authHeader, basicHeader)
             ?: run {
-                log.warn("missing auth header")
+                log.warn("Authentication failed: missing authorization header")
                 throw DispatcherException(
                     requestId = null,
                     errorCode = "ACCESS_DENIED",
@@ -46,7 +45,7 @@ class AuthService(
 
         val permission = permissionRepository.findByLogin(login)
             ?: run {
-                log.warn("user not found: {}", login)
+                log.warn("Authentication failed: user not found, login={}", login)
                 throw DispatcherException(
                     requestId = null,
                     errorCode = "ACCESS_DENIED",
@@ -57,7 +56,7 @@ class AuthService(
 
         val passBcrypt = permission.passBcrypt
         if (passBcrypt.isNullOrBlank() || !passwordEncoder.matches(password, passBcrypt)) {
-            log.warn("invalid password for user: {}", login)
+            log.warn("Authentication failed: invalid password, login={}", login)
             throw DispatcherException(
                 requestId = null,
                 errorCode = "ACCESS_DENIED",
@@ -67,7 +66,7 @@ class AuthService(
         }
 
         if (permission.permission?.toInt() != 1) {
-            log.warn("user permission is not active: login={}, permission={}", login, permission.permission)
+            log.warn("Authentication failed: permission is not active, login={}, permission={}", login, permission.permission)
             throw DispatcherException(
                 requestId = null,
                 errorCode = "ACCESS_DENIED",
@@ -77,7 +76,7 @@ class AuthService(
         }
 
         if (!expectedSystemId.isNullOrBlank() && !login.equals(expectedSystemId, ignoreCase = true)) {
-            log.warn("login '{}' does not match systemId '{}'", login, expectedSystemId)
+            log.warn("Authentication failed: login does not match systemId, login={}, systemId={}", login, expectedSystemId)
             throw DispatcherException(
                 requestId = null,
                 errorCode = "ACCESS_DENIED",
@@ -86,12 +85,12 @@ class AuthService(
             )
         }
 
-        log.debug("user authenticated: {}", login)
+        log.debug("User authenticated: login={}", login)
         return permission
     }
 
     /**
-     * выбор заголовка авторизации из Authorization или Basic
+     * Выбирает непустой заголовок авторизации, отдавая приоритет Authorization перед Basic.
      */
     private fun selectAuthHeader(authHeader: String?, basicHeader: String?): String? {
         val auth = authHeader?.trim()
@@ -102,7 +101,7 @@ class AuthService(
     }
 
     /**
-     * парсинг и декодирование учетных данных login:password из base64
+     * Декодирует Base64-строку заголовка авторизации и извлекает пару логин и пароль.
      */
     private fun parseCredentials(rawHeader: String): Pair<String, String> {
         val token = if (rawHeader.startsWith("Basic ", ignoreCase = true)) {
@@ -114,7 +113,7 @@ class AuthService(
         val decoded = try {
             String(Base64.getDecoder().decode(token), StandardCharsets.UTF_8)
         } catch (e: IllegalArgumentException) {
-            log.warn("failed to decode base64 auth header: {}", e.message)
+            log.warn("Authentication failed: invalid Base64 authorization header, reason={}", e.message)
             throw DispatcherException(
                 requestId = null,
                 errorCode = "ACCESS_DENIED",
@@ -125,7 +124,7 @@ class AuthService(
 
         val colonIndex = decoded.indexOf(':')
         if (colonIndex == -1) {
-            log.warn("auth header missing ':' separator")
+            log.warn("Authentication failed: authorization header missing ':' separator")
             throw DispatcherException(
                 requestId = null,
                 errorCode = "ACCESS_DENIED",

@@ -12,7 +12,7 @@ import java.time.ZonedDateTime
 import java.util.UUID
 
 /**
- * сущность сопоставления банковских счетов с целевыми jdbc-источниками
+ * JPA-сущность таблицы маршрутизации банковских счетов к целевым JDBC-источникам данных.
  */
 @Entity
 @Table(name = "APP_DISPATCHER_DATASOURCE", schema = "ACC_APP_DISPATCHER")
